@@ -9,6 +9,8 @@ const jwt = require("jsonwebtoken");
 const Ride = require("./models/Ride");
 const User = require("./models/User");
 
+const authMiddleware = require("./middleware/authMiddleware");
+
 
 const app = express();
 
@@ -32,16 +34,36 @@ app.get("/api/rides", (req, res) => {
     res.json(rides);
 });
 
-app.post("/api/rides", async (req, res) => {
+app.post("/api/rides", authMiddleware, async (req, res) => {
 
     try {
 
-        const rideData = req.body;
+        const { source, destination, date, time, seats, price } = req.body;
+
+        const user = await User.findById(req.user.userId);
+
+        if(!user) {
+            return res.status(401).json({
+                message : "User not found"
+            });
+        }
+
+        console.log(req.body);
+        console.log(user);
+      
 
         const newRide = await Ride.create({
-            ...rideData,
-            driver: "Guest User"
+            source,
+            destination,
+            date,
+            time,
+            seats,
+            price,
+            driver : user.name,
+            publisherId : user._id
+
         });
+        console.log(newRide);
 
         res.status(201).json({
             message: "Ride published successfully",

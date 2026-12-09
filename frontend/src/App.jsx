@@ -13,6 +13,8 @@ import Booking from "./pages/Booking";
 import Dashboard from "./pages/Dashboard";
 import RideSearch from "./components/RideSearch";
 
+import ProtectedRoute from "./components/ProtectedRoute";
+
 import "./App.css";
 
 function App() {
@@ -29,7 +31,10 @@ function App() {
 
                 <Route path="/register" element={<Register />} />
 
-                <Route path="/publish" element={<PublishRide />} />
+                <Route path="/publish" element={
+                                                <ProtectedRoute>
+                                                <PublishRide />
+                                            </ProtectedRoute>} />
 
                 <Route path="/find-rides" element={<RideSearch />} />
 
@@ -37,9 +42,16 @@ function App() {
                     path="/search-results" 
                     element={<SearchResults />}/>
 
-                <Route path="/booking" element={<Booking />} /> 
+                <Route path="/booking" element={
+                                                <ProtectedRoute>
+                                                    <PublishRide />
+                                                </ProtectedRoute>
+                                                                } /> 
 
-                <Route path="/dashboard" element={<Dashboard />} />   
+                <Route path="/dashboard" element={
+                                                   <ProtectedRoute>
+                                                    <PublishRide />
+                                                   </ProtectedRoute>} />   
 
             </Routes>
 

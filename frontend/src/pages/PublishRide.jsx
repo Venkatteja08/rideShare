@@ -1,6 +1,11 @@
 import { useState } from "react";
 
+import { useContext } from "react";
+import { AuthContext } from "../context/AuthContext";
+
 function PublishRide() {
+
+    const { token } = useContext(AuthContext);
 
     const [source, setSource] = useState("");
     const [destination, setDestination] = useState("");
@@ -41,7 +46,8 @@ function PublishRide() {
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    "Authorization" : `Bearer ${token}`
                 },
 
                 body: JSON.stringify(rideData)

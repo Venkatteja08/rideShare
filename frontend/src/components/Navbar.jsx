@@ -3,11 +3,25 @@
 
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link,useNavigate } from "react-router-dom";
+
+import { useContext } from "react";
+import { AuthContext } from "../context/AuthContext";
 
 function Navbar() {
 
+    const { user, logout } = useContext(AuthContext);
+
     const [menuOpen, setMenuOpen] = useState(false);
+
+    function handleLogout() {
+
+        logout();
+
+        setMenuOpen(false);
+
+        navigate("/login");
+    }
 
     return (
         <nav className="navbar">
@@ -41,9 +55,22 @@ function Navbar() {
                         Publish a Ride
                     </Link>
 
+
+                     {user && (
+                        <Link
+                            to="/dashboard"
+                            className="dashboard-btn"
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            Dashboard
+                        </Link>
+                    )}
+
+
+
                 </div>
 
-                <div className="nav-buttons">
+                {/* <div className="nav-buttons">
 
                     <Link
                         to="/login"
@@ -67,11 +94,64 @@ function Navbar() {
                         onClick={() => setMenuOpen(false)}
                     >
                         Dashboard
-                    </Link>
+                    </Link>    
 
-                    
+                </div> */}
 
-                </div>
+
+                
+                <div className="nav-buttons">
+
+                {user ? (
+
+                    <>
+                        <span className="nav-username">
+                            Hi, {user.name}
+                        </span>
+
+                        <button
+                            className="logout-btn"
+                            onClick={handleLogout}
+                        >
+                            Logout
+                        </button>
+                    </>
+
+                ) : (
+
+                    <>
+                        <Link
+                            to="/login"
+                            className="login-btn"
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            Login
+                        </Link>
+
+                        <Link
+                            to="/register"
+                            className="signup-btn"
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            Sign Up
+                        </Link>
+                    </>
+
+                )}
+
+            </div>
+
+
+
+
+
+
+
+
+
+
+
+
 
             </div>
 

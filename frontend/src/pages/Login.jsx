@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AuthContext } from "../context/AuthContext";
 
 function Login() {
+
+    const { login } = useContext(AuthContext);
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -36,12 +39,8 @@ function Login() {
                 throw new Error(data.message)
             }
 
-            localStorage.setItem("token",data.token)
+            login(data.user, data.token);
 
-            localStorage.setItem(
-                "user",
-                JSON.stringify(data.user)
-            )
             alert(data.message);
 
             navigate("/dashboard");
