@@ -2,6 +2,12 @@ const mongoose = require("mongoose");
 
 const rideSchema = new mongoose.Schema({
 
+    publisherId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
+
     driver : {
         type : String,
         required : true
@@ -30,7 +36,7 @@ const rideSchema = new mongoose.Schema({
     seats: {
         type: Number,
         required: true,
-        min: 1,
+        min: 0,
         max: 6
     },
 

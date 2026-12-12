@@ -8,6 +8,7 @@ const jwt = require("jsonwebtoken");
 
 const Ride = require("./models/Ride");
 const User = require("./models/User");
+const Booking = require("./models/Booking");
 
 const authMiddleware = require("./middleware/authMiddleware");
 
@@ -28,10 +29,16 @@ app.get("/", (req, res) => {
 
 
 
-app.get("/api/rides", (req, res) => {
+app.get("/api/rides",async (req, res) => {
     
-
-    res.json(rides);
+    try {
+        const rides = await Ride.find();
+        res.json(rides);
+    } catch (err) {
+        res.status(500).json({
+            message: err.message
+        });
+    }
 });
 
 app.post("/api/rides", authMiddleware, async (req, res) => {
@@ -51,7 +58,7 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
         console.log(req.body);
         console.log(user);
       
-
+        console.log("Publisher ID:", user._id);
         const newRide = await Ride.create({
             source,
             destination,
@@ -80,6 +87,257 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
 
     }
 });
+
+
+//api to reterive my rides
+
+app.get("/api/rides/my-rides", authMiddleware, async (req,res) => {
+
+    try {
+
+        const rides = await Ride.find({
+            publisherId : req.user.userId
+        })
+        
+         res.status(200).json(rides);
+    }
+    catch(err) {
+        res.status(500).json({
+            message: err.message
+        });
+    }
+})
+
+
+app.post("/api/bookings", authMiddleware, async(req,res) => {
+
+    try {
+
+        const { rideId, requestedSeats } = req.body;
+
+
+
+        if(!mongoose.isValidObjectId(rideId)) {
+            return res.status(400).json({
+                message : "Invalid ride ID"
+            });
+        }
+
+        if (!Number.isInteger(requestedSeats) || requestedSeats < 1) {
+            return res.status(400).json({
+                message: "Invalid number of seats"
+            });
+        }
+
+        const ride = await Ride.findById(rideId);
+        
+
+        if (!ride) {
+            return res.status(404).json({
+                message: "Ride not found"
+            });
+        }
+
+
+        // Check whether the ride has a publisher
+        if (!ride.publisherId) {
+            return res.status(400).json({
+                message: "This ride cannot be booked"
+            });
+        }
+
+          // Prevent booking own ride
+        if (ride.publisherId.toString() === req.user.userId) {
+            return res.status(400).json({
+                message: "You cannot book your own ride"
+            });
+        }
+
+
+        // Check duplicate booking
+        const existingBooking = await Booking.findOne({
+            rideId: rideId,
+            passengerId: req.user.userId,
+            status: { $in: ["Pending", "Approved"] }
+        });
+
+        if (existingBooking) {
+            return res.status(409).json({
+                message: "You have already requested this ride"
+            });
+        }
+
+        console.log("Existing Booking:", existingBooking);
+
+
+        // Calculate total price
+        const totalPrice = ride.price * requestedSeats;
+
+        console.log("Creating new booking...");
+
+        // Create booking
+        const newBooking = await Booking.create({
+            rideId: ride._id,
+            passengerId: req.user.userId,
+            requestedSeats: requestedSeats,
+            totalPrice: totalPrice,
+        });
+
+        
+
+        res.status(201).json({
+            message: "Ride request submitted successfully",
+            booking: newBooking
+        });
+
+    }catch(err) {
+         console.error(err.message);
+
+        res.status(500).json({
+            message: "Unable to request ride"
+        });
+    }
+    
+})
+
+
+app.get("/api/bookings/my-bookings", authMiddleware, async(req,res) => {
+
+    try {
+        const bookings = await Booking.find({
+            passengerId : req.user.userId
+        }).populate("rideId");
+
+        
+        res.status(200).json(bookings);
+    }catch(err) {
+        console.log(err.message);
+
+        res.status(500).json({
+            message : "unable to fetch bookings"
+        })
+    }
+})
+
+
+app.get("/api/bookings/incoming", authMiddleware, async(req,res) => {
+
+    try {
+        const myRides = await Ride.find({
+            publisherId : req.user.userId
+        });
+
+        const rideIds = myRides.map((ride) => ride._id);
+
+        const requests = await Booking.find({
+            rideId : { $in: rideIds}
+        })
+        .populate("rideId")
+        .populate("passengerId", "name email");
+
+        res.status(200).json(requests);
+    }catch(err) {
+        console.log(err.message);
+
+        res.status(500).json({
+            message : "unable to fetch bookings requests"
+        })
+    }
+})
+
+
+app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) => {
+
+    const { bookingId } = req.params;
+    const { status } = req.body;
+
+    if (!mongoose.isValidObjectId(bookingId)) {
+        return res.status(400).json({
+            message: "Invalid booking ID"
+        });
+    }
+
+    if (!["Approved", "Rejected"].includes(status)) {
+        return res.status(400).json({
+            message: "Invalid booking status"
+        });
+    }
+
+    let session;
+
+    try {
+        session = await mongoose.startSession();
+
+        await session.withTransaction(async () => {
+
+            const booking = await Booking.findById(bookingId)
+                .session(session);
+
+            if (!booking) {
+                throw new Error("Booking not found");
+            }
+
+            const ride = await Ride.findOne({
+                _id: booking.rideId,
+                publisherId: req.user.userId
+            }).session(session);
+
+            if (!ride) {
+                throw new Error("Ride not found or unauthorized");
+            }
+
+            if (booking.status !== "Pending") {
+                throw new Error("Booking already processed");
+            }
+
+            if (status === "Approved") {
+
+                if (ride.seats < booking.requestedSeats) {
+                    throw new Error("Not enough seats available");
+                }
+
+                ride.seats = ride.seats - booking.requestedSeats;
+
+                await ride.save({ session });
+            }
+
+            booking.status = status;
+
+            await booking.save({ session });
+
+        });
+
+        res.status(200).json({
+            message: `Booking ${status.toLowerCase()} successfully`
+        });
+
+    } catch (err) {
+
+        console.error(err.message);
+
+        const errorCodes = {
+            "Booking not found": 404,
+            "Ride not found or unauthorized": 403,
+            "Booking already processed": 409,
+            "Not enough seats available": 400
+        };
+
+        const statusCode = errorCodes[err.message] || 500;
+
+        res.status(statusCode).json({
+            message: statusCode === 500
+                ? "Unable to update booking"
+                : err.message
+        });
+
+    } finally {
+
+        if (session) {
+            await session.endSession();
+        }
+    }
+});
+
 
 app.post("/api/auth/register", async (req,res) => {
 
