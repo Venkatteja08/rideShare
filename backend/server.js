@@ -32,7 +32,10 @@ app.get("/", (req, res) => {
 app.get("/api/rides",async (req, res) => {
     
     try {
-        const rides = await Ride.find();
+        
+        const rides = await Ride.find({
+            status: "Active"
+        });
         res.json(rides);
     } catch (err) {
         res.status(500).json({
@@ -108,94 +111,183 @@ app.get("/api/rides/my-rides", authMiddleware, async (req,res) => {
     }
 })
 
+app.patch("/api/rides/:rideId/cancel", authMiddleware, async(req,res) => {
 
-app.post("/api/bookings", authMiddleware, async(req,res) => {
+    const {rideId} = req.params;
+
+    if(!mongoose.isValidObjectId(rideId)) {
+        return res.status(400).json({
+            message : "Invalid ride Id"
+        })
+    }
+
+    let session;
 
     try {
+        session = await mongoose.startSession();
 
-        const { rideId, requestedSeats } = req.body;
+        await session.withTransaction(async () => {
 
+            const ride = await Ride.findById(rideId).session(session);
 
+            if(!ride) {
+                throw new Error("Ride not found");
+            }
 
-        if(!mongoose.isValidObjectId(rideId)) {
-            return res.status(400).json({
-                message : "Invalid ride ID"
-            });
-        }
+            if(ride.publisherId.toString() !== req.user.userId) {
+                throw new Error("Unauthorized cancellation");
+            }
 
-        if (!Number.isInteger(requestedSeats) || requestedSeats < 1) {
-            return res.status(400).json({
-                message: "Invalid number of seats"
-            });
-        }
+            if(ride.status !== "Active") {
+                throw new Error("Ride is already cancelled");
+            }
 
-        const ride = await Ride.findById(rideId);
-        
+            ride.status = "Cancelled";
+            
+            await ride.save({session});
 
-        if (!ride) {
-            return res.status(404).json({
-                message: "Ride not found"
-            });
-        }
-
-
-        // Check whether the ride has a publisher
-        if (!ride.publisherId) {
-            return res.status(400).json({
-                message: "This ride cannot be booked"
-            });
-        }
-
-          // Prevent booking own ride
-        if (ride.publisherId.toString() === req.user.userId) {
-            return res.status(400).json({
-                message: "You cannot book your own ride"
-            });
-        }
-
-
-        // Check duplicate booking
-        const existingBooking = await Booking.findOne({
-            rideId: rideId,
-            passengerId: req.user.userId,
-            status: { $in: ["Pending", "Approved"] }
+            await Booking.updateMany(
+                {
+                    rideId : ride._id,
+                    status : {$in : ["Pending","Approved"]}
+                },
+                {
+                     $set: { status: "Cancelled" }
+                },
+                {
+                    session
+                }
+            );
         });
 
-        if (existingBooking) {
-            return res.status(409).json({
-                message: "You have already requested this ride"
-            });
+        res.status(200).json({
+            message : "Ride cancelled successfully"
+        })
+    }catch(err) {
+
+        const errorCodes = {
+            "Ride not found" : 404,
+            "Unauthorized cancellation" : 403,
+            "Ride is already cancelled" : 400
+        };
+
+        const statusCodes = errorCodes[err.message] || 500;
+
+        res.status(statusCodes).json({
+            message : statusCodes === 500
+                ? "Unable to cancel ride"
+                : err.message
+        });
+    }finally {
+        if(session) {
+            await session.endSession();
+        }
+    }
+
+});
+
+// ---------------------------------------------------------------------------------------
+app.post("/api/bookings", authMiddleware, async(req,res) => {
+
+    const { rideId, requestedSeats} = req.body;
+
+    if(!mongoose.isValidObjectId(rideId)) {
+        return res.status(400).json({
+            message : "Invalid ride ID"
+        })
+    }
+
+    if(!Number.isInteger(requestedSeats) || requestedSeats < 1) {
+        return res.status(400).json({
+            message : "Invalid ride ID"
+        })
+    }
+
+    let session;
+    let newBooking;
+
+    try {
+        session = await mongoose.startSession();
+
+        const ride = await Ride.findOneAndUpdate(
+            {
+
+                _id : rideId,
+                status : "Active",
+            },
+            {
+               $inc : {bookingVersion : 1}
+            },
+            {
+                session,
+                new : true
+            }
+        );
+
+        console.log(ride);
+
+        if(!ride) {
+            throw new Error("Ride not found or unavailable")
         }
 
-        console.log("Existing Booking:", existingBooking);
+        if(!ride.publisherId) {
+            throw new Error("This ride cannot be booked")
+        }
 
+        if(ride.publisherId.toString() === req.user.userId) {
+            throw new Error("You cannot book your own ride")
+        }
 
-        // Calculate total price
+        if (requestedSeats > ride.seats) {
+            throw new Error("Not enough seats available");
+        }
+
+        const existingBooking = await Booking.findOne({
+            rideId : rideId,
+            passengerId : req.user.userId,
+            status: {$in: ["Pending", "Approved"]}
+        }).session(session);
+
+        if(existingBooking) {
+            throw new Error("You have already requested this ride")
+        }
+
         const totalPrice = ride.price * requestedSeats;
 
-        console.log("Creating new booking...");
-
-        // Create booking
-        const newBooking = await Booking.create({
-            rideId: ride._id,
-            passengerId: req.user.userId,
-            requestedSeats: requestedSeats,
-            totalPrice: totalPrice,
+        newBooking = new Booking({
+            rideId : ride._id,
+            passengerId : req.user.userId,
+            requestedSeats :requestedSeats,
+            totalPrice : totalPrice
         });
 
-        
+        await newBooking.save({session});
 
         res.status(201).json({
             message: "Ride request submitted successfully",
             booking: newBooking
         });
-
     }catch(err) {
-         console.error(err.message);
 
-        res.status(500).json({
-            message: "Unable to request ride"
+        const errorCodes = {
+            "Ride not found or unavailable": 404,
+            "This ride cannot be booked": 400,
+            "You cannot book your own ride": 400,
+            "Not enough seats available": 400,
+            "You have already requested this ride": 409
+        };
+
+        const statusCode = errorCodes[err.message] || 500;
+
+        res.status(statusCode).json({
+            message: statusCode === 500
+                ? "Unable to request ride"
+                : err.message
         });
+    }finally {
+        if (session) {
+            await session.endSession();
+        }
     }
     
 })
@@ -286,6 +378,10 @@ app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) =>
                 throw new Error("Ride not found or unauthorized");
             }
 
+            if(ride.status !== "Active") {
+                throw new Error("This ride is no longer active")
+            }
+
             if (booking.status !== "Pending") {
                 throw new Error("Booking already processed");
             }
@@ -318,6 +414,7 @@ app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) =>
         const errorCodes = {
             "Booking not found": 404,
             "Ride not found or unauthorized": 403,
+            "This ride is no longer active" : 400,
             "Booking already processed": 409,
             "Not enough seats available": 400
         };
@@ -337,6 +434,101 @@ app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) =>
         }
     }
 });
+
+
+app.patch("/api/bookings/:bookingId/cancel", authMiddleware, async (req,res) => {
+
+    const { bookingId } = req.params;
+    console.log(bookingId);
+
+    if(!mongoose.isValidObjectId(bookingId)) {
+        return res.status(400).json({
+            message : "Invalid booking ID"
+        });
+    }
+
+    let session;
+
+    try {
+
+        session = await mongoose.startSession();
+
+        await session.withTransaction(async() => {
+            
+            const booking = await Booking.findById(bookingId).session(session);
+            console.log(booking);
+
+            if(!booking) {
+                throw new Error("Booking not found");
+            }
+
+            if(booking.passengerId.toString() !== req.user.userId) {
+                throw new Error("Unauthorized Cancellation");
+            }
+
+            if(!["Approved","Pending"].includes(booking.status)) {
+                throw new Error("Booking cannot be cancelled")
+            }
+
+            const ride = await Ride.findById(booking.rideId).session(session);
+
+            if(!ride) {
+                throw new Error("Ride not found")
+            }
+
+              const departureTime = new Date(
+                `${ride.date}T${ride.time}:00+05:30`
+            );
+
+            if (Number.isNaN(departureTime.getTime())) {
+                throw new Error("Invalid departure time");
+            }
+
+            if (departureTime <= new Date()) {
+                throw new Error("Ride has already departed");
+            }
+
+            if(booking.status === "Approved") {
+                
+                ride.seats = ride.seats + booking.requestedSeats;
+
+                await ride.save({session});
+            }
+
+            booking.status = "Cancelled";
+            
+            await booking.save({session});
+        });
+
+        res.status(200).json({
+            message : "Booking cancelled successfully"
+        })
+    }catch(err) {
+        
+        const errorCodes = {
+            "Booking not found" : 404,
+            "Unauthorized Cancellation" : 403,
+            "Booking cannot be cancelled" : 400,
+            "Ride not found" : 404,
+            "Invalid departure time" : 400,
+            "Ride has already departed" : 400
+
+        };
+
+        const statusCode = errorCoes[err.message] || 500;
+
+        res.status(stausCode).json({
+            message : statusCode === 500 
+                ? "Unable to cancel booking" 
+                : err.message
+        })
+    }finally {
+
+        if(session) {
+            await session.endSession();
+        }
+    }
+})
 
 
 app.post("/api/auth/register", async (req,res) => {

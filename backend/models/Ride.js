@@ -44,6 +44,16 @@ const rideSchema = new mongoose.Schema({
         type: Number,
         required: true,
         min: 0
+    },
+
+    status : {
+        type: String,
+        enum: ["Active", "Cancelled"],
+        default: "Active"
+    },
+    bookingVersion: {
+        type: Number,
+        default: 0
     }
 
 }, {
