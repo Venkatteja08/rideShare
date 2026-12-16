@@ -186,6 +186,120 @@ app.patch("/api/rides/:rideId/cancel", authMiddleware, async(req,res) => {
 
 });
 
+app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {
+
+    const { rideId } = req.params;
+
+    const {
+        source,
+        destination,
+        date,
+        time,
+        seats,
+        price
+    } = req.body;
+
+    if(!mongoose.isValidObjectId(rideId)) {
+        return res.status(400).json({
+            message : "Invalid ride ID"
+        });
+    }
+
+    if(typeof source !== "string" || typeof destination !== "string" || !source.trim()
+        || !destination.trim() || !date || !time
+    ) {
+        return res.status(400).json({
+            message : "All fields are required"
+        })
+    }
+
+    if(source.trim().toLowerCase() === destination.trim().toLowerCase()) {
+        return res.status(400).json({
+            message : "Source and destination cannot be same"
+        })
+    }
+
+     if (!Number.isInteger(seats) || seats < 1 || seats > 6) {
+        return res.status(400).json({
+            message: "Seats must be between 1 and 6"
+        });
+    }
+
+    if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({
+            message: "Invalid price"
+        });
+    }
+
+    let session;
+
+    try {
+        session = await mongoose.startSession();
+        await session.withTransaction(async () => {
+
+            const ride = await Ride.findOne({
+                _id : rideId,
+                publisherId : req.user.userId,
+
+            }).session(session);
+
+            if(!ride) {
+                throw new Error("Ride not found or unauthorized");
+            }
+
+            if(ride.status !== "Active") {
+                throw new Error("Ride cannot be edited");
+            }
+
+            const existingBooking = await Booking.findOne({
+                rideId : ride._id,
+                status: { $in: ["Approved","Pending"]}
+            }).session(session);
+
+            if(existingBooking) {
+                throw new Error("Ride has active bookings");
+            }
+
+            ride.source = source.trim();
+            ride.destination = destination.trim();
+            ride.date = date;
+            ride.time = time;
+            ride.seats = seats;
+            ride.price = price;
+
+            await ride.save({ session });
+
+
+        });
+
+        res.status(200).json({
+            message : "Ride updated successfully"
+        });
+
+    }catch(err) {
+
+        const errorCodes = {
+            "Ride not found or unauthorized": 404,
+            "Ride cannot be edited": 400,
+            "Ride has active bookings": 409
+        };
+
+        const statusCode = errorCodes[err.message] || 500;
+
+        res.status(statusCode).json({
+            message : statusCode === 500
+            ? "Unable to update ride"
+            : err.message
+        });
+    } finally {
+
+        if(session) {
+            await session.endSession();
+        }
+    }
+
+})
+
 // ---------------------------------------------------------------------------------------
 app.post("/api/bookings", authMiddleware, async(req,res) => {
 
@@ -326,6 +440,7 @@ app.get("/api/bookings/incoming", authMiddleware, async(req,res) => {
         })
         .populate("rideId")
         .populate("passengerId", "name email");
+       
 
         res.status(200).json(requests);
     }catch(err) {
