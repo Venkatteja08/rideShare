@@ -12,6 +12,8 @@ const Booking = require("./models/Booking");
 
 const authMiddleware = require("./middleware/authMiddleware");
 
+const { isFutureDeparture } = require("./utils/dateUtils");
+
 
 const app = express();
 
@@ -30,13 +32,21 @@ app.get("/", (req, res) => {
 
 
 app.get("/api/rides",async (req, res) => {
+
+
     
     try {
         
         const rides = await Ride.find({
             status: "Active"
         });
-        res.json(rides);
+
+        const availableRides = rides.filter(
+            ride => isFutureDeparture(ride.date,ride.time)
+        );
+
+        
+        res.json(availableRides);
     } catch (err) {
         res.status(500).json({
             message: err.message
@@ -50,6 +60,12 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
 
         const { source, destination, date, time, seats, price } = req.body;
 
+        if(!isFutureDeparture(date,time)) {
+            return res.status(400).json({
+                message : "Departure date and time must be in future"
+            });
+        }
+
         const user = await User.findById(req.user.userId);
 
         if(!user) {
@@ -58,8 +74,7 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
             });
         }
 
-        console.log(req.body);
-        console.log(user);
+        
       
         console.log("Publisher ID:", user._id);
         const newRide = await Ride.create({
@@ -199,6 +214,16 @@ app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {
         price
     } = req.body;
 
+    if (!isFutureDeparture(date, time)) {
+        return res.status(400).json({
+            message: "Departure date and time must be in the future"
+        });
+    }
+
+    if (!isFutureDeparture(date, time)) {
+        throw new Error("Departed rides cannot be edited");
+    }
+
     if(!mongoose.isValidObjectId(rideId)) {
         return res.status(400).json({
             message : "Invalid ride ID"
@@ -281,7 +306,8 @@ app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {
         const errorCodes = {
             "Ride not found or unauthorized": 404,
             "Ride cannot be edited": 400,
-            "Ride has active bookings": 409
+            "Ride has active bookings": 409,
+            "Departed rides cannot be edited": 400
         };
 
         const statusCode = errorCodes[err.message] || 500;
@@ -344,6 +370,10 @@ app.post("/api/bookings", authMiddleware, async(req,res) => {
             throw new Error("Ride not found or unavailable")
         }
 
+        if(isFutureDeparture(ride.date,ride.time)) {
+            throw new Error("Ride has already departed")
+        }
+
         if(!ride.publisherId) {
             throw new Error("This ride cannot be booked")
         }
@@ -388,7 +418,8 @@ app.post("/api/bookings", authMiddleware, async(req,res) => {
             "This ride cannot be booked": 400,
             "You cannot book your own ride": 400,
             "Not enough seats available": 400,
-            "You have already requested this ride": 409
+            "You have already requested this ride": 409,
+            "Ride has already departed": 400
         };
 
         const statusCode = errorCodes[err.message] || 500;
@@ -503,6 +534,11 @@ app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) =>
 
             if (status === "Approved") {
 
+
+                 if (!isFutureDeparture(ride.date, ride.time)) {
+                    throw new Error("Ride has already departed");
+                }
+
                 if (ride.seats < booking.requestedSeats) {
                     throw new Error("Not enough seats available");
                 }
@@ -530,6 +566,7 @@ app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) =>
             "Booking not found": 404,
             "Ride not found or unauthorized": 403,
             "This ride is no longer active" : 400,
+            "Ride has already departed" : 400,
             "Booking already processed": 409,
             "Not enough seats available": 400
         };
