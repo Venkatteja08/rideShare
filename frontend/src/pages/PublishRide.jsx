@@ -2,8 +2,12 @@ import { useState } from "react";
 
 import { useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
+import { isFutureDeparture } from "../utils/dateUtils";
 
 function PublishRide() {
+
+    const navigate = useNavigate();
 
     const { token } = useContext(AuthContext);
 
@@ -15,8 +19,22 @@ function PublishRide() {
     const [price, setPrice] = useState("");
     const [error, setError] = useState("");
 
+    const today = new Date().toLocaleDateString("en-CA", {
+        timeZone: "Asia/Kolkata"
+    });
+
     async function handlePublish(e) {
         e.preventDefault();
+
+        setError("");
+
+        
+
+        if(!isFutureDeparture(date,time)) {
+             setError("Departure date and time must be in the future");
+             return;
+        }
+
 
         if (source.trim().toLowerCase() ===
             destination.trim().toLowerCase()) {
@@ -25,7 +43,9 @@ function PublishRide() {
             return;
         }
 
-        setError("");
+        
+
+        
 
         const rideData = {
             source: source.trim(),
@@ -63,7 +83,10 @@ function PublishRide() {
 
         console.log(data);
 
+        navigate("/dashboard");
+
         alert(data.message);
+
 
     } catch (err) {
         setError(err.message);
@@ -110,6 +133,7 @@ function PublishRide() {
                             <label>Travel Date</label>
                             <input
                                 type="date"
+                                min={today}
                                 value={date}
                                 onChange={(e) => setDate(e.target.value)}
                                 required

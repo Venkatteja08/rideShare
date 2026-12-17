@@ -77,7 +77,7 @@ function SearchResults() {
                 ) : (
                     filteredRides.map((ride) => (
                         <RideResultCard
-                            key={ride.id}
+                            key={ride._id}
                             ride={ride}
                             requestedSeats={searchData.seats}
                         />

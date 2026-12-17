@@ -12,8 +12,10 @@ import SearchResults from "./pages/SearchResults";
 import Booking from "./pages/Booking";
 import Dashboard from "./pages/Dashboard";
 import RideSearch from "./components/RideSearch";
+import EditRide from "./pages/EditRide";
 
 import ProtectedRoute from "./components/ProtectedRoute";
+
 
 import "./App.css";
 
@@ -44,14 +46,19 @@ function App() {
 
                 <Route path="/booking" element={
                                                 <ProtectedRoute>
-                                                    <PublishRide />
+                                                    <Booking />
                                                 </ProtectedRoute>
                                                                 } /> 
 
                 <Route path="/dashboard" element={
                                                    <ProtectedRoute>
-                                                    <PublishRide />
+                                                    <Dashboard/>
                                                    </ProtectedRoute>} />   
+
+                <Route path="/edit-ride" element={<ProtectedRoute>
+                    <EditRide/>
+                </ProtectedRoute>} />
+
 
             </Routes>
 

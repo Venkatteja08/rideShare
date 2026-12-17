@@ -10,6 +10,12 @@ function RideSearch() {
 
     const navigate = useNavigate();
 
+    const today = new Date().toLocaleDateString("en-CA",
+        {
+            timeZone: "Asia/Kolkata"
+        }
+    );
+
     function handleSearch(event) {
         event.preventDefault();
 
@@ -64,6 +70,7 @@ function RideSearch() {
                     <input
                         id="date"
                         type="date"
+                        min={today}
                         value={date}
                         onChange={(e) => setDate(e.target.value)}
                         required

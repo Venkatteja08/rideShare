@@ -1,12 +1,18 @@
 import { useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useState, useContext} from "react";
+import { AuthContext } from "../context/AuthContext";
+import { isFutureDeparture } from "../utils/dateUtils";
 
 function Booking() {
 
     const location = useLocation();
     const bookingData = location.state;
 
+    const { token } = useContext(AuthContext);
+
     const [confirmed, setConfirmed] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
 
     if (!bookingData) {
         return <h2>Please select a ride first.</h2>;
@@ -17,8 +23,51 @@ function Booking() {
 
     const totalPrice = ride.price * requestedSeats;
 
-    function handleConfirm() {
-        setConfirmed(true);
+    
+
+    async function handleConfirm() {
+
+
+        if(isFutureDeparture(ride.date,ride.time)) {
+            setError("Ride has already departed");
+            return;
+        }
+
+        setLoading(true);
+        setError("");
+        
+        const requestedData = {
+            rideId : ride._id,
+            requestedSeats: Number(requestedSeats)
+        };
+
+       
+
+        try {
+            const response = await fetch("http://localhost:5000/api/bookings", {
+                method : "POST",
+                
+                headers : {
+                    "Content-Type" : "application/json",
+                    Authorization : `Bearer ${token}`
+                },
+
+                body : JSON.stringify(requestedData)
+            });
+
+            const data = await response.json();
+
+            if(!response.ok) {
+                throw new Error(data.message);
+            }
+
+            setConfirmed(true);
+        }catch (err) {
+            setError(err.message);
+
+        } finally {
+            setLoading(false);
+        }
     }
 
     return (
@@ -44,19 +93,28 @@ function Booking() {
 
                 <h3>Total Amount: ₹{totalPrice}</h3>
 
+               
+
+                {error && (
+                    <p className="error-message">{error}</p>
+                )}
+
                 <button
                     className="submit-login"
                     onClick={handleConfirm}
-                    disabled={confirmed}
+                    disabled={loading || confirmed}
                 >
-                    {confirmed
-                        ? "Request Confirmed"
-                        : "Confirm Ride Request"}
+                    {loading
+                        ? "Submitting..."
+                        : confirmed
+                            ? "Request Submitted"
+                            : "Confirm Ride Request"}
                 </button>
 
                 {confirmed && (
                     <p className="booking-success">
-                        Demo ride request submitted!
+                        Ride request submitted successfully!
+                        Waiting for publisher approval.
                     </p>
                 )}
 

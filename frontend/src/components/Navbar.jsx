@@ -10,6 +10,8 @@ import { AuthContext } from "../context/AuthContext";
 
 function Navbar() {
 
+    const navigate = useNavigate();
+
     const { user, logout } = useContext(AuthContext);
 
     const [menuOpen, setMenuOpen] = useState(false);
