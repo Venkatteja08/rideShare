@@ -13,10 +13,24 @@ function SearchResults() {
 
     useEffect(() => {
 
+        if(!searchData) {
+            return;
+        }
+
         async function fetchRides() {
+
+            setLoading(true);
+            setError("");
             try {
+
+                const queryParams = new URLSearchParams({
+                    source : searchData.source,
+                    destination : searchData.destination,
+                    date : searchData.date,
+                    seats : searchData.seats
+                });
                 const response = await fetch(
-                    "http://localhost:5000/api/rides"
+                    `http://localhost:5000/api/rides/search?${queryParams.toString()}`
                 );
 
                 if (!response.ok) {
@@ -36,7 +50,7 @@ function SearchResults() {
 
         fetchRides();
 
-    }, []);
+    }, [searchData]);
 
     if (!searchData) {
         return <h2>Please search for a ride first.</h2>;
@@ -50,14 +64,7 @@ function SearchResults() {
         return <h2>{error}</h2>;
     }
 
-    const filteredRides = rides.filter((ride) =>
-        ride.source.toLowerCase() ===
-            searchData.source.trim().toLowerCase() &&
-        ride.destination.toLowerCase() ===
-            searchData.destination.trim().toLowerCase() &&
-        ride.date === searchData.date &&
-        ride.seats >= searchData.seats
-    );
+    
 
     return (
         <div className="search-results">
@@ -68,14 +75,14 @@ function SearchResults() {
                 {searchData.source} → {searchData.destination}
             </p>
 
-            <p>{filteredRides.length} matching rides found</p>
+            <p>{rides.length} matching rides found</p>
 
             <div className="ride-results-container">
 
-                {filteredRides.length === 0 ? (
+                {rides.length === 0 ? (
                     <p>No matching rides found.</p>
                 ) : (
-                    filteredRides.map((ride) => (
+                    rides.map((ride) => (
                         <RideResultCard
                             key={ride._id}
                             ride={ride}

@@ -31,27 +31,64 @@ app.get("/", (req, res) => {
 
 
 
-app.get("/api/rides",async (req, res) => {
+app.get("/api/rides/search",async (req, res) => {
 
 
-    
-    try {
-        
+     try {
+
+        const { source, destination, date, seats} = req.query;
+
+        if(!source || !destination || !date || !seats) {
+            return res.status(400).json({
+                message : "All search fields are required"
+            });
+        }
+
+        const requestedSeats = Number(seats);
+
+        if (!Number.isInteger(requestedSeats) ||
+            requestedSeats < 1 || requestedSeats > 6) {
+            return res.status(400).json({
+                message: "Invalid number of seats"
+            });
+        }
+
         const rides = await Ride.find({
-            status: "Active"
-        });
+            source : source.trim(),
+            destination : destination.trim(),
+            date : date,
+            seats : {$gte: requestedSeats},
+            status : "Active"
+        }).collation({locale: "en", strength: 2});
 
         const availableRides = rides.filter(
             ride => isFutureDeparture(ride.date,ride.time)
         );
 
-        
-        res.json(availableRides);
-    } catch (err) {
+        res.status(200).json(availableRides);
+    }catch(err) {
         res.status(500).json({
-            message: err.message
+            message : err.message
         });
     }
+    
+    // try {
+        
+    //     const rides = await Ride.find({
+    //         status: "Active"
+    //     });
+
+    //     const availableRides = rides.filter(
+    //         ride => isFutureDeparture(ride.date,ride.time)
+    //     );
+
+        
+    //     res.json(availableRides);
+    // } catch (err) {
+    //     res.status(500).json({
+    //         message: err.message
+    //     });
+    // }
 });
 
 app.post("/api/rides", authMiddleware, async (req, res) => {
