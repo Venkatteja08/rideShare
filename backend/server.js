@@ -31,66 +31,6 @@ app.get("/", (req, res) => {
 
 
 
-app.get("/api/rides/search",async (req, res) => {
-
-
-     try {
-
-        const { source, destination, date, seats} = req.query;
-
-        if(!source || !destination || !date || !seats) {
-            return res.status(400).json({
-                message : "All search fields are required"
-            });
-        }
-
-        const requestedSeats = Number(seats);
-
-        if (!Number.isInteger(requestedSeats) ||
-            requestedSeats < 1 || requestedSeats > 6) {
-            return res.status(400).json({
-                message: "Invalid number of seats"
-            });
-        }
-
-        const rides = await Ride.find({
-            source : source.trim(),
-            destination : destination.trim(),
-            date : date,
-            seats : {$gte: requestedSeats},
-            status : "Active"
-        }).collation({locale: "en", strength: 2});
-
-        const availableRides = rides.filter(
-            ride => isFutureDeparture(ride.date,ride.time)
-        );
-
-        res.status(200).json(availableRides);
-    }catch(err) {
-        res.status(500).json({
-            message : err.message
-        });
-    }
-    
-    // try {
-        
-    //     const rides = await Ride.find({
-    //         status: "Active"
-    //     });
-
-    //     const availableRides = rides.filter(
-    //         ride => isFutureDeparture(ride.date,ride.time)
-    //     );
-
-        
-    //     res.json(availableRides);
-    // } catch (err) {
-    //     res.status(500).json({
-    //         message: err.message
-    //     });
-    // }
-});
-
 app.post("/api/rides", authMiddleware, async (req, res) => {
 
     try {
@@ -144,6 +84,51 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
 });
 
 
+app.get("/api/rides/search",async (req, res) => {
+
+
+     try {
+
+        const { source, destination, date, seats} = req.query;
+
+        if(!source || !destination || !date || !seats) {
+            return res.status(400).json({
+                message : "All search fields are required"
+            });
+        }
+
+        const requestedSeats = Number(seats);
+
+        if (!Number.isInteger(requestedSeats) ||
+            requestedSeats < 1 || requestedSeats > 6) {
+            return res.status(400).json({
+                message: "Invalid number of seats"
+            });
+        }
+
+        const rides = await Ride.find({
+            source : source.trim(),
+            destination : destination.trim(),
+            date : date,
+            seats : {$gte: requestedSeats},
+            status : "Active"
+        }).collation({locale: "en", strength: 2});
+
+        const availableRides = rides.filter(
+            ride => isFutureDeparture(ride.date,ride.time)
+        );
+
+        res.status(200).json(availableRides);
+    }catch(err) {
+        res.status(500).json({
+            message : err.message
+        });
+    }
+    
+    
+});
+
+
 //api to reterive my rides
 
 app.get("/api/rides/my-rides", authMiddleware, async (req,res) => {
@@ -162,6 +147,45 @@ app.get("/api/rides/my-rides", authMiddleware, async (req,res) => {
         });
     }
 })
+
+
+app.get("/api/rides/:rideId", async (req, res) => {
+    
+    try {
+        const { rideId } = req.params;
+
+        if (!mongoose.isValidObjectId(rideId)) {
+            return res.status(400).json({
+                message: "Invalid ride ID"
+            });
+        }
+
+        const ride = await Ride.findOne({
+            _id: rideId,
+            status: "Active"
+        });
+
+        if (!ride) {
+            return res.status(404).json({
+                message: "Ride not found or unavailable"
+            });
+        }
+
+        if (!isFutureDeparture(ride.date, ride.time)) {
+            return res.status(400).json({
+                message: "Ride has already departed"
+            });
+        }
+
+        res.status(200).json(ride);
+
+    } catch (err) {
+        res.status(500).json({
+            message: "Unable to fetch ride details"
+        });
+    }
+});
+
 
 app.patch("/api/rides/:rideId/cancel", authMiddleware, async(req,res) => {
 
@@ -329,6 +353,9 @@ app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {
             ride.seats = seats;
             ride.price = price;
 
+
+            ride.rideVersion += 1;
+
             await ride.save({ session });
 
 
@@ -363,16 +390,29 @@ app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {
 
 })
 
+
+
+
+
 // ---------------------------------------------------------------------------------------
 app.post("/api/bookings", authMiddleware, async(req,res) => {
 
-    const { rideId, requestedSeats} = req.body;
+    const { rideId, requestedSeats, rideVersion } = req.body;
+
+
+    if (!Number.isInteger(rideVersion) || rideVersion < 0) {
+        return res.status(400).json({
+            message: "Invalid ride version"
+        });
+    }
 
     if(!mongoose.isValidObjectId(rideId)) {
         return res.status(400).json({
             message : "Invalid ride ID"
         })
     }
+
+
 
     if(!Number.isInteger(requestedSeats) || requestedSeats < 1) {
         return res.status(400).json({
@@ -407,8 +447,23 @@ app.post("/api/bookings", authMiddleware, async(req,res) => {
             throw new Error("Ride not found or unavailable")
         }
 
-        if(isFutureDeparture(ride.date,ride.time)) {
-            throw new Error("Ride has already departed")
+        if (ride.rideVersion !== rideVersion) {
+            throw new Error(
+                "Ride details have changed. Please search again."
+            );
+        }
+
+        // if(!isFutureDeparture(ride.date,ride.time)) {
+        //     throw new Error("Ride has already departed")
+        // }
+
+        const isFuture = isFutureDeparture(ride.date, ride.time);
+
+        console.log("Booking API - Return value:", isFuture);
+        console.log("Booking API - Negated value:", !isFuture);
+
+        if (!isFuture) {
+            throw new Error("Ride has already departed - Backend");
         }
 
         if(!ride.publisherId) {
@@ -456,7 +511,8 @@ app.post("/api/bookings", authMiddleware, async(req,res) => {
             "You cannot book your own ride": 400,
             "Not enough seats available": 400,
             "You have already requested this ride": 409,
-            "Ride has already departed": 400
+            "Ride has already departed": 400,
+            "Ride details have changed. Please search again.": 409
         };
 
         const statusCode = errorCodes[err.message] || 500;

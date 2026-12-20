@@ -54,6 +54,10 @@ const rideSchema = new mongoose.Schema({
     bookingVersion: {
         type: Number,
         default: 0
+    },
+    rideVersion: {
+        type: Number,
+        default: 0
     }
 
 }, {

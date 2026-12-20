@@ -1400,3 +1400,39 @@ body {
 .logout-btn:hover {
     background-color: #166534;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+.refresh-btn {
+    width: 100%;
+    padding: 12px;
+    background-color: #15803d;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    cursor: pointer;
+    margin-bottom: 10px;
+}
+
+.refresh-btn:hover {
+    background-color: #166534;
+}
+
+.refresh-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}

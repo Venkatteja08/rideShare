@@ -11,4 +11,6 @@ function isFutureDeparture(date, time) {
     return departureTime > new Date();
 }
 
+
+
 module.exports = { isFutureDeparture };
