@@ -12,7 +12,7 @@ const Booking = require("./models/Booking");
 
 const authMiddleware = require("./middleware/authMiddleware");
 
-const { isFutureDeparture } = require("./utils/dateUtils");
+const { isFutureDeparture, canStartRide} = require("./utils/dateUtils");
 
 
 const app = express();
@@ -215,7 +215,7 @@ app.patch("/api/rides/:rideId/cancel", authMiddleware, async(req,res) => {
             }
 
             if(ride.status !== "Active") {
-                throw new Error("Ride is already cancelled");
+                throw new Error("Ride is no longer active");
             }
 
             ride.status = "Cancelled";
@@ -244,7 +244,7 @@ app.patch("/api/rides/:rideId/cancel", authMiddleware, async(req,res) => {
         const errorCodes = {
             "Ride not found" : 404,
             "Unauthorized cancellation" : 403,
-            "Ride is already cancelled" : 400
+            "Ride is no longer active" : 400
         };
 
         const statusCodes = errorCodes[err.message] || 500;
@@ -260,6 +260,161 @@ app.patch("/api/rides/:rideId/cancel", authMiddleware, async(req,res) => {
         }
     }
 
+});
+
+
+app.patch("/api/rides/:rideId/start", authMiddleware, async (req, res) => {
+
+    const { rideId } = req.params;
+
+    if (!mongoose.isValidObjectId(rideId)) {
+        return res.status(400).json({
+            message: "Invalid ride ID"
+        });
+    }
+
+    let session;
+
+    try {
+        session = await mongoose.startSession();
+
+        await session.withTransaction(async () => {
+
+            const ride = await Ride.findOne({
+                _id: rideId,
+                publisherId: req.user.userId
+            }).session(session);
+
+            if (!ride) {
+                throw new Error("Ride not found or unauthorized");
+            }
+
+            if (ride.status !== "Active") {
+                throw new Error("Ride cannot be started");
+            }
+
+            if (!canStartRide(ride.date, ride.time)) {
+                throw new Error(
+                    "Ride can only be started from 15 minutes before departure"
+                );
+            }
+
+            ride.status = "In Progress";
+            ride.startedAt = new Date();
+
+            await ride.save({ session });
+
+            await Booking.updateMany(
+                {
+                    rideId: ride._id,
+                    status: "Pending"
+                },
+                {
+                    $set: { status: "Rejected" }
+                },
+                { session }
+            );
+        });
+
+        res.status(200).json({
+            message: "Ride started successfully"
+        });
+
+    } catch (err) {
+
+        const errorCodes = {
+            "Ride not found or unauthorized": 404,
+            "Ride cannot be started": 400,
+            "Ride can only be started from 15 minutes before departure": 400
+        };
+
+        const statusCode = errorCodes[err.message] || 500;
+
+        res.status(statusCode).json({
+            message: statusCode === 500
+                ? "Unable to start ride"
+                : err.message
+        });
+
+    } finally {
+        if (session) {
+            await session.endSession();
+        }
+    }
+});
+
+
+app.patch("/api/rides/:rideId/complete", authMiddleware, async (req, res) => {
+
+    const { rideId } = req.params;
+
+    if (!mongoose.isValidObjectId(rideId)) {
+        return res.status(400).json({
+            message: "Invalid ride ID"
+        });
+    }
+
+    let session;
+
+    try {
+        session = await mongoose.startSession();
+
+        await session.withTransaction(async () => {
+
+            const ride = await Ride.findOne({
+                _id: rideId,
+                publisherId: req.user.userId
+            }).session(session);
+
+            if (!ride) {
+                throw new Error("Ride not found or unauthorized");
+            }
+
+            if (ride.status !== "In Progress") {
+                throw new Error("Ride cannot be completed");
+            }
+
+            ride.status = "Completed";
+            ride.completedAt = new Date();
+
+            await ride.save({ session });
+
+            await Booking.updateMany(
+                {
+                    rideId: ride._id,
+                    status: "Approved"
+                },
+                {
+                    $set: { status: "Completed" }
+                },
+                { session }
+            );
+        });
+
+        res.status(200).json({
+            message: "Ride completed successfully"
+        });
+
+    } catch (err) {
+
+        const errorCodes = {
+            "Ride not found or unauthorized": 404,
+            "Ride cannot be completed": 400
+        };
+
+        const statusCode = errorCodes[err.message] || 500;
+
+        res.status(statusCode).json({
+            message: statusCode === 500
+                ? "Unable to complete ride"
+                : err.message
+        });
+
+    } finally {
+        if (session) {
+            await session.endSession();
+        }
+    }
 });
 
 app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {

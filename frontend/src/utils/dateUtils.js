@@ -9,3 +9,14 @@ export function isFutureDeparture(date, time) {
 
     return departureTime > new Date();
 }
+
+
+export function canStartRide(date, time) {
+    const departureTime = new Date(`${date}T${time}:00+05:30`);
+
+    const allowedStartTime = new Date(
+        departureTime.getTime() - 15 * 60 * 1000
+    );
+
+    return new Date() >= allowedStartTime;
+}

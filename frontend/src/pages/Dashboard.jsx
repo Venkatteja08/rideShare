@@ -2,7 +2,7 @@ import { useState, useEffect,useContext } from "react";
 import { AuthContext} from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 
-import { isFutureDeparture } from "../utils/dateUtils";
+import { isFutureDeparture, canStartRide } from "../utils/dateUtils";
 
 function Dashboard() {
 
@@ -252,6 +252,83 @@ function Dashboard() {
         )
     }
 
+
+
+    async function startRide(ride) {
+        const message = isFutureDeparture(ride.date, ride.time)
+            ? "Have all approved passengers arrived and agreed to depart early?"
+            : "Are you sure you want to start this ride?";
+
+        if (!window.confirm(message)) {
+            return;
+        }
+
+        setProcessingId(ride._id);
+
+        try {
+            const response = await fetch(
+                `http://localhost:5000/api/rides/${ride._id}/start`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message);
+            }
+
+            setRefresh(prev => prev + 1);
+            alert(data.message);
+
+        } catch (err) {
+            alert(err.message);
+        } finally {
+            setProcessingId(null);
+        }
+    }
+
+
+
+    async function completeRide(rideId) {
+
+        if (!window.confirm("Have you reached the destination?")) {
+            return;
+        }
+
+        setProcessingId(rideId);
+
+        try {
+            const response = await fetch(
+                `http://localhost:5000/api/rides/${rideId}/complete`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message);
+            }
+
+            setRefresh(prev => prev + 1);
+            alert(data.message);
+
+        } catch (err) {
+            alert(err.message);
+        } finally {
+            setProcessingId(null);
+        }
+    }
+
     
 
    
@@ -321,9 +398,22 @@ function Dashboard() {
 
                             <p>Total Amount: ₹{booking.totalPrice}</p>
 
-                            <span className={`status ${booking.status.toLowerCase()}`}>
+                            {/* <span className={`status ${booking.status.toLowerCase()}`}>
                                 {booking.status}
-                            </span>
+                            </span> */}
+
+
+                            <p>
+                                Ride Status:{" "}
+                                <span
+                                    className={`status ${booking.rideId?.status
+                                        ?.toLowerCase()
+                                        .replace(/\s+/g, "-")}`}
+                                >
+                                    {booking.rideId?.status || "Unavailable"}
+                                </span>
+                            </p>
+
 
                           {["Pending", "Approved"].includes(booking.status) && (
                                 <div className="cancel-action">
@@ -338,6 +428,26 @@ function Dashboard() {
                                     </button>
                                 </div>
                             )}
+
+
+
+                            {["Pending", "Approved"].includes(booking.status) &&
+                                booking.rideId?.status === "Active" &&
+                                isFutureDeparture(booking.rideId?.date, booking.rideId?.time) && (
+                                    <div className="cancel-action">
+                                        <button
+                                            className="cancel-btn"
+                                            disabled={processingId !== null}
+                                            onClick={() => cancelBooking(booking._id)}
+                                        >
+                                            {processingId === booking._id
+                                                ? "Cancelling..."
+                                                : "Cancel Booking"}
+                                        </button>
+                                    </div>
+                                )}
+
+
 
                         </div>
                     ))
@@ -383,6 +493,19 @@ function Dashboard() {
                                 {ride.status === "Active" && (
                                     <div className="ride-actions">
 
+
+                                        {canStartRide(ride.date, ride.time) && (
+                                            <button
+                                                className="start-btn"
+                                                disabled={processingId !== null}
+                                                onClick={() => startRide(ride)}
+                                            >
+                                                {processingId === ride._id
+                                                    ? "Processing..."
+                                                    : "Start Ride"}
+                                            </button>
+                                        )}
+
                                         {!requestError &&
                                          !requestLoading &&
                                          !hasActiveBookings(ride._id) && 
@@ -410,6 +533,26 @@ function Dashboard() {
                                                 : "Cancel Ride"}
                                         </button>
 
+
+                                        
+
+                                    </div>
+                                )}
+
+
+
+
+                                {ride.status === "In Progress" && (
+                                    <div className="ride-actions">
+                                        <button
+                                            className="complete-btn"
+                                            disabled={processingId !== null}
+                                            onClick={() => completeRide(ride._id)}
+                                        >
+                                            {processingId === ride._id
+                                                ? "Completing..."
+                                                : "Complete Ride"}
+                                        </button>
                                     </div>
                                 )}
 

@@ -48,16 +48,28 @@ const rideSchema = new mongoose.Schema({
 
     status : {
         type: String,
-        enum: ["Active", "Cancelled"],
+        enum: ["Active", "In Progress", "Completed", "Cancelled"],
         default: "Active"
     },
+
     bookingVersion: {
         type: Number,
         default: 0
     },
+
     rideVersion: {
         type: Number,
         default: 0
+    },
+
+    startedAt: {
+        type: Date,
+        default: null
+    },
+    
+    completedAt: {
+        type: Date,
+        default: null
     }
 
 }, {
