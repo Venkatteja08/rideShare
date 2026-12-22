@@ -1507,3 +1507,110 @@ body {
     background-color: #dcfce7;
     color: #166534;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+.filter-buttons {
+    display: flex;
+    gap: 10px;
+    margin: 15px 0;
+    flex-wrap: wrap;
+}
+
+.filter-buttons button {
+    padding: 8px 18px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background-color: white;
+    color: #374151;
+    cursor: pointer;
+    font-weight: 500;
+    transition: 0.2s;
+}
+
+.filter-buttons button:hover {
+    background-color: #f0fdf4;
+}
+
+.filter-buttons button.active {
+    background-color: #16a34a;
+    color: white;
+    border-color: #16a34a;
+}
+
+
+
+
+
+
+.contact-details {
+    margin-top: 12px;
+    padding: 12px;
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+}
+
+.contact-details p {
+    margin: 0 0 10px;
+    color: #374151;
+}
+
+.call-btn {
+    display: inline-block;
+    background-color: #16a34a;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.call-btn:hover {
+    background-color: #15803d;
+}
+
+
+
+
+
+
+
+.hero-buttons a {
+    text-decoration: none;
+    display: inline-block;
+    text-align: center;
+}
+
+
+
+
+
+.route-search-btn {
+    background-color: #16a34a;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 16px;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+.route-search-btn:hover {
+    background-color: #15803d;
+}

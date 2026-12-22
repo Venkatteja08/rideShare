@@ -1,14 +1,19 @@
 import { useLocation } from "react-router-dom";
-import { useState, useContext} from "react";
-import { AuthContext } from "../context/AuthContext";
+import { useState} from "react";
+
 import { isFutureDeparture } from "../utils/dateUtils";
+import { useAuthFetch } from "../hooks/useAuthFetch";
+
+import { API_URL } from "../config/api";
 
 function Booking() {
 
     const location = useLocation();
     const bookingData = location.state;
 
-    const { token } = useContext(AuthContext);
+    const authFetch = useAuthFetch();
+
+    
 
     const [confirmed, setConfirmed] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -67,12 +72,12 @@ function Booking() {
        
 
         try {
-            const response = await fetch("http://localhost:5000/api/bookings", {
+            const response = await authFetch(`${API_URL}/api/bookings`, {
                 method : "POST",
                 
                 headers : {
-                    "Content-Type" : "application/json",
-                    Authorization : `Bearer ${token}`
+                    "Content-Type" : "application/json"
+                    
                 },
 
                 body : JSON.stringify(requestedData)
@@ -108,7 +113,7 @@ function Booking() {
 
         try {
             const response = await fetch(
-                `http://localhost:5000/api/rides/${ride._id}`
+                `${API_URL}/api/rides/${ride._id}`
             );
 
             const data = await response.json();

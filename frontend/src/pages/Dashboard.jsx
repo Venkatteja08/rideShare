@@ -1,12 +1,17 @@
-import { useState, useEffect,useContext } from "react";
-import { AuthContext} from "../context/AuthContext";
+import { useState, useEffect} from "react";
+
 import { useNavigate } from "react-router-dom";
 
 import { isFutureDeparture, canStartRide } from "../utils/dateUtils";
+import { useAuthFetch } from "../hooks/useAuthFetch";
+
+import { API_URL } from "../config/api";
 
 function Dashboard() {
 
     const navigate = useNavigate();
+
+    const authFetch = useAuthFetch();
 
     function handleEdit(ride) {
         navigate("/edit-ride", {
@@ -18,24 +23,28 @@ function Dashboard() {
 
     const[processingId,setProcessingId] = useState(null);//cancelbooking
 
-    const { token } = useContext(AuthContext);
 
     const [bookings,setBookings] = useState([]);
     const [bookingLoading,setBookingLoading] = useState(true);
     const [bookingError,setBookingError] = useState("");
+
+
+
+    const [rideFilter, setRideFilter] = useState("current");
+
+    const [bookingFilter, setBookingFilter] = useState("current");
+
+    const [requestFilter, setRequestFilter] = useState("pending");
 
     useEffect(() => {
 
         async function fetchMyBookings() {
 
             try {
-                const response = await fetch("http://localhost:5000/api/bookings/my-bookings", {
+                const response = await authFetch(`${API_URL}/api/bookings/my-bookings`
 
-                    method : "GET",
-                    headers : {
-                        Authorization : `Bearer ${token}`
-                    }
-                });
+            
+                );
 
                 const data = await response.json();
 
@@ -54,7 +63,7 @@ function Dashboard() {
 
         fetchMyBookings();
 
-    },[token,refresh]);
+    },[authFetch,refresh]);
 
 
 
@@ -71,16 +80,9 @@ function Dashboard() {
 
         async function fetchMyRides() {
             try {
-                const response = await fetch("http://localhost:5000/api/rides/my-rides",
+                const response = await authFetch(`${API_URL}/api/rides/my-rides`
 
-                    {
-                        method: "GET",
-
-                        headers: {
-                            Authorization : `Bearer ${token}`
-                        }
-                    }
-                )
+                );
 
                 const data = await response.json();
 
@@ -98,7 +100,7 @@ function Dashboard() {
         }
         fetchMyRides();
 
-    },[token,refresh])
+    },[authFetch,refresh])
     // -------------------------------------------------------------------------
 
     const [requests, setRequests] = useState([]);
@@ -112,13 +114,9 @@ function Dashboard() {
 
             try {
 
-                const response = await fetch("http://localhost:5000/api/bookings/incoming", {
-                    method : "GET",
-
-                    headers : {
-                        Authorization :`Bearer ${token}`
-                    }
-                });
+                const response = await authFetch(`${API_URL}/api/bookings/incoming`
+                
+                );
 
                 const data = await response.json();
 
@@ -136,18 +134,18 @@ function Dashboard() {
         }
 
         fetchIncomingRequests();
-    },[token,refresh])
+    },[authFetch,refresh])
 
 
     async function updateStatus(bookingId,status) {
 
         try {
 
-            const response = await fetch(`http://localhost:5000/api/bookings/${bookingId}/status`,{
+            const response = await authFetch(`${API_URL}/api/bookings/${bookingId}/status`,{
                 method : "PATCH",
                 headers : {
-                    "Content-Type" : "application/json",
-                    Authorization :`Bearer ${token}`
+                    "Content-Type" : "application/json"
+                  
                 },
                 body : JSON.stringify({status})
             });
@@ -182,12 +180,12 @@ function Dashboard() {
 
         try {
 
-            const response = await fetch(`http://localhost:5000/api/bookings/${bookingId}/cancel`, {
+            const response = await authFetch(`${API_URL}/api/bookings/${bookingId}/cancel`, {
 
-                method : "PATCH",
-                headers : {
-                    Authorization : `Bearer ${token}`
-                }
+                method : "PATCH"
+                // headers : {
+                //     Authorization : `Bearer ${token}`
+                // }
             });
 
             const data = await response.json();
@@ -218,11 +216,11 @@ function Dashboard() {
         setProcessingId(rideId);
 
         try {
-            const response = await fetch(`http://localhost:5000/api/rides/${rideId}/cancel`,{
-                method : "PATCH",
-                headers : {
-                    Authorization: `Bearer ${token}`
-                }
+            const response = await authFetch(`${API_URL}/api/rides/${rideId}/cancel`,{
+                method : "PATCH"
+                // headers : {
+                //     Authorization: `Bearer ${token}`
+                // }
             })
 
             const data = await response.json();
@@ -266,13 +264,13 @@ function Dashboard() {
         setProcessingId(ride._id);
 
         try {
-            const response = await fetch(
-                `http://localhost:5000/api/rides/${ride._id}/start`,
+            const response = await authFetch(
+                `${API_URL}/api/rides/${ride._id}/start`,
                 {
-                    method: "PATCH",
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
+                    method: "PATCH"
+                    // headers: {
+                    //     Authorization: `Bearer ${token}`
+                    // }
                 }
             );
 
@@ -303,13 +301,13 @@ function Dashboard() {
         setProcessingId(rideId);
 
         try {
-            const response = await fetch(
-                `http://localhost:5000/api/rides/${rideId}/complete`,
+            const response = await authFetch(
+                `${API_URL}/api/rides/${rideId}/complete`,
                 {
-                    method: "PATCH",
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
+                    method: "PATCH"
+                    // headers: {
+                    //     Authorization: `Bearer ${token}`
+                    // }
                 }
             );
 
@@ -330,13 +328,73 @@ function Dashboard() {
     }
 
     
+    const filteredRides = publishedRides.filter(ride => {
 
-   
+        if (rideFilter === "current") {
+            return ["Active", "In Progress"].includes(ride.status);
+        }
+
+        if (rideFilter === "history") {
+            return ["Completed", "Cancelled"].includes(ride.status);
+        }
+
+        return true;
+    });
+
+
+
+    const filteredBookings = bookings.filter(booking => {
+
+        if (bookingFilter === "current") {
+            return ["Pending", "Approved"].includes(booking.status);
+        }
+
+        if (bookingFilter === "history") {
+            return ["Completed", "Cancelled", "Rejected"].includes(booking.status);
+        }
+
+        return true;
+    });
+    
+
+   const filteredRequests = requests.filter(request => {
+
+        if (requestFilter === "pending") {
+            return request.status === "Pending";
+        }
+
+        if (requestFilter === "approved") {
+            return request.status === "Approved";
+        }
+
+        if (requestFilter === "history") {
+            return ["Completed", "Cancelled", "Rejected"].includes(request.status);
+        }
+
+        return true;
+    });
+
+
+
+
+    const currentRideCount = publishedRides.filter(
+        ride => ["Active", "In Progress"].includes(ride.status)
+    ).length;
+
+    const currentBookingCount = bookings.filter(
+        booking => ["Pending", "Approved"].includes(booking.status)
+    ).length;
+
+    const pendingRequestCount = requests.filter(
+        request => request.status === "Pending"
+    ).length;
+
+
 
     // --------------------------------------------------------
 
     return (
-        <div className="dashboard">
+            <div className="dashboard">
 
             <h2>My Dashboard</h2>
             <p>Manage your rides and booking requests.</p>
@@ -344,21 +402,17 @@ function Dashboard() {
             <div className="dashboard-stats">
 
                 <div className="stat-card">
-                    <h3>{bookings.length}</h3>
-                    <p>My Bookings</p>
+                    <h3>{currentBookingCount}</h3>
+                    <p>Current Bookings</p>
                 </div>
 
                 <div className="stat-card">
-                    <h3>{publishedRides.length}</h3>
-                    <p>Published Rides</p>
+                    <h3>{currentRideCount}</h3>
+                    <p>Current Rides</p>
                 </div>
 
                 <div className="stat-card">
-                    <h3>
-                        {requests.filter(
-                            (request) => request.status === "Pending"
-                        ).length}
-                    </h3>
+                    <h3>{pendingRequestCount}</h3>
                     <p>Pending Requests</p>
                 </div>
 
@@ -369,17 +423,46 @@ function Dashboard() {
 
                 <h2>My Bookings</h2>
 
+
+
+                <div className="filter-buttons">
+                    <button
+                        className={bookingFilter === "current" ? "active" : ""}
+                        onClick={() => setBookingFilter("current")}
+                    >
+                        Current
+                    </button>
+
+                    <button
+                        className={bookingFilter === "history" ? "active" : ""}
+                        onClick={() => setBookingFilter("history")}
+                    >
+                        History
+                    </button>
+
+                    <button
+                        className={bookingFilter === "all" ? "active" : ""}
+                        onClick={() => setBookingFilter("all")}
+                    >
+                        All
+                    </button>
+                </div>
+
+
+
+
+
                 {bookingLoading ? (
                     <p>Loading bookings...</p>
 
                 ) : bookingError ? (
                     <p className="error-message">{bookingError}</p>
 
-                ) : bookings.length === 0 ? (
+                ) : filteredBookings.length === 0 ? (
                     <p>You have not booked any rides yet.</p>
 
                 ) : (
-                    bookings.map((booking) => (
+                    filteredBookings.map((booking) => (
                         <div className="dashboard-card" key={booking._id}>
 
                             <h3>
@@ -395,6 +478,24 @@ function Dashboard() {
                             <p>Departure: {booking.rideId?.time}</p>
 
                             <p>Requested Seats: {booking.requestedSeats}</p>
+
+                            {booking.status === "Approved" &&
+                                    booking.rideId?.publisherId?.phone && (
+                                        <div className="contact-details">
+                                            <p>
+                                                Phone: {booking.rideId.publisherId.phone}
+                                            </p>
+
+                                            <a
+                                                className="call-btn"
+                                                href={`tel:+91${booking.rideId.publisherId.phone}`}
+                                            >
+                                                📞 Call Publisher
+                                            </a>
+                                        </div>
+                                    )
+                                }
+
 
                             <p>Total Amount: ₹{booking.totalPrice}</p>
 
@@ -415,7 +516,7 @@ function Dashboard() {
                             </p>
 
 
-                          {["Pending", "Approved"].includes(booking.status) && (
+                          {/* {["Pending", "Approved"].includes(booking.status) && (
                                 <div className="cancel-action">
                                     <button
                                         className="cancel-btn"
@@ -427,7 +528,7 @@ function Dashboard() {
                                             : "Cancel Booking"}
                                     </button>
                                 </div>
-                            )}
+                            )} */}
 
 
 
@@ -460,14 +561,39 @@ function Dashboard() {
 
                     <h2>My Published Rides</h2>
 
+
+
+                    <div className="filter-buttons">
+                        <button
+                            className={rideFilter === "current" ? "active" : ""}
+                            onClick={() => setRideFilter("current")}
+                        >
+                            Current
+                        </button>
+
+                        <button
+                            className={rideFilter === "history" ? "active" : ""}
+                            onClick={() => setRideFilter("history")}
+                        >
+                            History
+                        </button>
+
+                        <button
+                            className={rideFilter === "all" ? "active" : ""}
+                            onClick={() => setRideFilter("all")}
+                        >
+                            All
+                        </button>
+                    </div>
+
                     {loading ? (
                         <p>Loading rides...</p>
                     ) : error ? (
                         <p className="error-message">{error}</p>
-                    ) : publishedRides.length === 0 ? (
+                    ) : filteredRides.length === 0 ? (
                         <p>You have not published any rides yet.</p>
                     ) : (
-                        publishedRides.map((ride) => (
+                        filteredRides.map((ride) => (
                             <div className="dashboard-card" key={ride._id}>
 
                                 <h3>
@@ -568,17 +694,48 @@ function Dashboard() {
 
                 <h2>Booking Requests</h2>
 
+
+                <div className="filter-buttons">
+                    <button
+                        className={requestFilter === "pending" ? "active" : ""}
+                        onClick={() => setRequestFilter("pending")}
+                    >
+                        Pending
+                    </button>
+
+                    <button
+                        className={requestFilter === "approved" ? "active" : ""}
+                        onClick={() => setRequestFilter("approved")}
+                    >
+                        Approved
+                    </button>
+
+                    <button
+                        className={requestFilter === "history" ? "active" : ""}
+                        onClick={() => setRequestFilter("history")}
+                    >
+                        History
+                    </button>
+
+                    <button
+                        className={requestFilter === "all" ? "active" : ""}
+                        onClick={() => setRequestFilter("all")}
+                    >
+                        All
+                    </button>
+                </div>
+
                 {requestLoading ? (
                     <p>Loading requests...</p>
 
                 ) : requestError ? (
                     <p className="error-message">{requestError}</p>
 
-                ) : requests.length === 0 ? (
+                ) : filteredRequests.length === 0 ? (
                     <p>No booking requests received.</p>
 
                 ) : (
-                    requests.map((request) => (
+                    filteredRequests.map((request) => (
 
                         <div className="dashboard-card" key={request._id}>
 
@@ -594,6 +751,24 @@ function Dashboard() {
                             <p>Requested Seats: {request.requestedSeats}</p>
 
                             <p>Available Seats: {request.rideId?.seats}</p>
+
+                            {request.status === "Approved" &&
+                                request.passengerId?.phone && (
+                                    <div className="contact-details">
+                                        <p>
+                                            Phone: {request.passengerId.phone}
+                                        </p>
+
+                                        <a
+                                            className="call-btn"
+                                            href={`tel:+91${request.passengerId.phone}`}
+                                        >
+                                            📞 Call Passenger
+                                        </a>
+                                    </div>
+                                )
+                            }
+
 
                             <p>Total Amount: ₹{request.totalPrice}</p>
 
@@ -631,7 +806,7 @@ function Dashboard() {
                                     }
                                 >
                                     Reject
-        </button>
+                                </button>
 
 
 

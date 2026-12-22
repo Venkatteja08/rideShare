@@ -10,20 +10,51 @@ const Ride = require("./models/Ride");
 const User = require("./models/User");
 const Booking = require("./models/Booking");
 
+const { rateLimit } = require("express-rate-limit");
+
+const helmet = require("helmet");
+
 const authMiddleware = require("./middleware/authMiddleware");
 
 const { isFutureDeparture, canStartRide} = require("./utils/dateUtils");
 
 
+
+
 const app = express();
+
+app.use(helmet());
 
 const cors = require("cors");
 
 app.use(cors({
-    origin: "http://localhost:5173"
+    origin:  process.env.CLIENT_URL
 }));
 
 app.use(express.json());
+
+
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    message: {
+        message: "Too many login attempts. Please try again later."
+    }
+});
+
+const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: {
+        message: "Too many registration attempts. Please try again later."
+    }
+});
+
 
 app.get("/", (req, res) => {
     res.send("RideShare Backend is Running");
@@ -36,6 +67,8 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
     try {
 
         const { source, destination, date, time, seats, price } = req.body;
+
+        
 
         if(!isFutureDeparture(date,time)) {
             return res.status(400).json({
@@ -53,7 +86,7 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
 
         
       
-        console.log("Publisher ID:", user._id);
+        
         const newRide = await Ride.create({
             source,
             destination,
@@ -65,7 +98,7 @@ app.post("/api/rides", authMiddleware, async (req, res) => {
             publisherId : user._id
 
         });
-        console.log(newRide);
+       
 
         res.status(201).json({
             message: "Ride published successfully",
@@ -137,7 +170,7 @@ app.get("/api/rides/my-rides", authMiddleware, async (req,res) => {
 
         const rides = await Ride.find({
             publisherId : req.user.userId
-        })
+        }).sort({ createdAt: -1 });
         
          res.status(200).json(rides);
     }
@@ -430,6 +463,9 @@ app.patch("/api/rides/:rideId", authMiddleware, async(req,res) => {
         price
     } = req.body;
 
+
+    
+
     if (!isFutureDeparture(date, time)) {
         return res.status(400).json({
             message: "Departure date and time must be in the future"
@@ -596,7 +632,6 @@ app.post("/api/bookings", authMiddleware, async(req,res) => {
             }
         );
 
-        console.log(ride);
 
         if(!ride) {
             throw new Error("Ride not found or unavailable")
@@ -613,10 +648,6 @@ app.post("/api/bookings", authMiddleware, async(req,res) => {
         // }
 
         const isFuture = isFutureDeparture(ride.date, ride.time);
-
-        console.log("Booking API - Return value:", isFuture);
-        console.log("Booking API - Negated value:", !isFuture);
-
         if (!isFuture) {
             throw new Error("Ride has already departed - Backend");
         }
@@ -691,12 +722,31 @@ app.get("/api/bookings/my-bookings", authMiddleware, async(req,res) => {
     try {
         const bookings = await Booking.find({
             passengerId : req.user.userId
-        }).populate("rideId");
+        })
+        .populate({
+            path: "rideId",
+            populate: {
+                path: "publisherId",
+                select: "name phone"
+            }
+        })
+        .sort({ createdAt: -1 })
+        .lean();
+
+
+        const safeBookings = bookings.map((booking) => {
+
+            if(booking.status !== "Approved" && booking.rideId?.publisherId) {
+                delete booking.rideId.publisherId.phone
+            }
+
+            return booking;
+        })
 
         
-        res.status(200).json(bookings);
+        res.status(200).json(safeBookings);
     }catch(err) {
-        console.log(err.message);
+        
 
         res.status(500).json({
             message : "unable to fetch bookings"
@@ -718,10 +768,20 @@ app.get("/api/bookings/incoming", authMiddleware, async(req,res) => {
             rideId : { $in: rideIds}
         })
         .populate("rideId")
-        .populate("passengerId", "name email");
-       
+        .populate("passengerId", "name phone")
+        .sort({ createdAt: -1 })
+        .lean();
 
-        res.status(200).json(requests);
+        const safeRequests = requests.map((request) => {
+
+            if(request.status !== "Approved" && request.passengerId) {
+                delete request.passengerId.phone
+            }
+
+            return request;
+        })
+
+        res.status(200).json(safeRequests);
     }catch(err) {
         console.log(err.message);
 
@@ -839,7 +899,7 @@ app.patch("/api/bookings/:bookingId/status", authMiddleware, async (req, res) =>
 app.patch("/api/bookings/:bookingId/cancel", authMiddleware, async (req,res) => {
 
     const { bookingId } = req.params;
-    console.log(bookingId);
+  
 
     if(!mongoose.isValidObjectId(bookingId)) {
         return res.status(400).json({
@@ -856,7 +916,7 @@ app.patch("/api/bookings/:bookingId/cancel", authMiddleware, async (req,res) => 
         await session.withTransaction(async() => {
             
             const booking = await Booking.findById(bookingId).session(session);
-            console.log(booking);
+            
 
             if(!booking) {
                 throw new Error("Booking not found");
@@ -931,59 +991,93 @@ app.patch("/api/bookings/:bookingId/cancel", authMiddleware, async (req,res) => 
 })
 
 
-app.post("/api/auth/register", async (req,res) => {
+app.post("/api/auth/register", registerLimiter, async (req, res) => {
 
     try {
+        const { name, email, password, phone } = req.body;
 
-        const {name, email, password} = req.body;
-
-        if(!name || !email || !password) {
+        if (!name || !email || !password || !phone) {
             return res.status(400).json({
-                message : "All fields are required"
+                message: "All fields are required"
             });
         }
 
-        if(password.length < 8) {
+        if (
+            typeof name !== "string" ||
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            typeof phone !== "string"
+        ) {
             return res.status(400).json({
-                message : "Password must contain atleast 8 characters"
+                message: "Invalid input data"
+            });
+        }
+
+        if (name.trim().length < 2 || name.trim().length > 50) {
+            return res.status(400).json({
+                message: "Name must contain 2 to 50 characters"
+            });
+        }
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            return res.status(400).json({
+                message: "Enter a valid email address"
+            });
+        }
+
+        if (password.length < 8) {
+            return res.status(400).json({
+                message: "Password must contain at least 8 characters"
+            });
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                message: "Password must not exceed 72 bytes"
+            });
+        }
+
+        if (!/^[6-9]\d{9}$/.test(phone.trim())) {
+            return res.status(400).json({
+                message: "Enter a valid 10-digit mobile number"
             });
         }
 
         const normalizedEmail = email.trim().toLowerCase();
 
         const existingUser = await User.findOne({
-            email : normalizedEmail
+            email: normalizedEmail
         });
 
-        if(existingUser) {
+        if (existingUser) {
             return res.status(409).json({
-                message : "User already exists"
+                message: "User already exists"
             });
-
         }
 
-        const hashedPassword = await bcrypt.hash(password,10);
+        const hashedPassword = await bcrypt.hash(password, 10);
 
         const newUser = await User.create({
-            name : name,
-            email : normalizedEmail,
-            password : hashedPassword
+            name: name.trim(),
+            email: normalizedEmail,
+            password: hashedPassword,
+            phone: phone.trim()
         });
 
         res.status(201).json({
-            message : "Registration Successful",
-            user : {
-                id : newUser._id,
-                name : newUser.name,
-                email : newUser.email
+            message: "Registration Successful",
+            user: {
+                id: newUser._id,
+                name: newUser.name,
+                email: newUser.email
             }
-        })
+        });
 
-    }
-    catch(err) {
-        if(err.code  === 11000) {
+    } catch (err) {
+
+        if (err.code === 11000) {
             return res.status(409).json({
-                message : "Email already exist"
+                message: "Email already exists"
             });
         }
 
@@ -993,17 +1087,18 @@ app.post("/api/auth/register", async (req,res) => {
             message: "Registration failed"
         });
     }
-    
-})
+});
 
-app.post("/api/auth/login",async (req,res) => {
+   
+
+app.post("/api/auth/login", loginLimiter, async (req,res) => {
 
     try {
 
         const {email, password} = req.body;
-        console.log(req.body);
+       
 
-        console.log(typeof email, typeof password, req.body);
+        
 
 
         if(typeof email !== "string" || typeof password !== "string" ||
@@ -1045,7 +1140,8 @@ app.post("/api/auth/login",async (req,res) => {
             user : {
                 id : user._id,
                 name : user.name,
-                email : user.email
+                email : user.email,
+                phone: user.phone || ""
             }
         });
 

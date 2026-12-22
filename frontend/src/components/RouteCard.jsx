@@ -1,4 +1,23 @@
+import { useNavigate } from "react-router-dom";
+
+
+
+
+
 function RouteCard({ source, destination, price }) {
+
+    const navigate = useNavigate();
+
+    function handleRouteClick() {
+        navigate("/find-rides", {
+            state: {
+                source,
+                destination
+            }
+        });
+    }
+
+
     return (
         <div className="route-card">
 
@@ -17,8 +36,12 @@ function RouteCard({ source, destination, price }) {
                     <h2>₹{price} <span>/ seat</span></h2>
                 </div>
 
-                <button className="view-rides-btn">
-                    View Rides
+
+                <button
+                    className="route-search-btn"
+                    onClick={handleRouteClick}
+                >
+                    Find Rides
                 </button>
 
             </div>

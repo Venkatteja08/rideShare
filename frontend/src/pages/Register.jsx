@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import { API_URL } from "../config/api";
+
 function Register() {
 
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [phone, setPhone] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
 
@@ -24,17 +27,23 @@ function Register() {
             return;
         }
 
+        if (!/^[6-9]\d{9}$/.test(phone.trim())) {
+            setError("Enter a valid 10-digit mobile number");
+            return;
+        }
+
         setError("");
 
         const userData = {
             name,
             email,
-            password
+            password,
+            phone: phone.trim()
         }
 
 
         try {
-            const response = await fetch("http://localhost:5000/api/auth/register", {
+            const response = await fetch(`${API_URL}/api/auth/register`, {
                 method : "POST",
 
                 headers : {
@@ -93,6 +102,24 @@ function Register() {
                         />
                     </div>
 
+                    
+                    <div className="form-group">
+                        <label>Phone Number</label>
+
+                        <input
+                            type="tel"
+                            placeholder="Enter your mobile number"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            pattern="[6-9][0-9]{9}"
+                            maxLength={10}
+                            title="Enter a valid 10-digit Indian mobile number"
+                            required
+                        />
+                    </div>
+
+
+
                     <div className="form-group">
                         <label>Password</label>
 
@@ -116,6 +143,8 @@ function Register() {
                             required
                         />
                     </div>
+
+
 
                     {error && (
                         <p className="error-message">{error}</p>

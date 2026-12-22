@@ -17,7 +17,15 @@ const userSchema = mongoose.Schema({
     password : {
         type : String,
         required : true
-    }
+    },
+    
+    phone: {
+        type: String,
+        required: true,
+        trim: true,
+        match: /^[6-9]\d{9}$/
+    },
+
 }, {
     timestamps : true
 }

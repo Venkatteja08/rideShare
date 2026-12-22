@@ -1,10 +1,22 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate,useLocation } from "react-router-dom";
 
 function RideSearch() {
 
-    const [source, setSource] = useState("");
-    const [destination, setDestination] = useState("");
+    // const [source, setSource] = useState("");
+    // const [destination, setDestination] = useState("");
+
+    const location = useLocation();
+
+    const [source, setSource] = useState(
+        location.state?.source || ""
+    );
+
+    const [destination, setDestination] = useState(
+        location.state?.destination || ""
+    );
+
+
     const [date, setDate] = useState("");
     const [seats, setSeats] = useState(1);
 

@@ -1,6 +1,8 @@
 import { useState, useContext } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
+import { Link, useNavigate,useLocation } from "react-router-dom";
+import {AuthContext} from "../context/AuthContext";
+
+import { API_URL } from "../config/api";
 
 function Login() {
 
@@ -12,6 +14,11 @@ function Login() {
 
     const navigate = useNavigate();
 
+
+    const location = useLocation();
+
+    const from = location.state?.from;
+
     async function handleLogin(e) {
         e.preventDefault();
 
@@ -22,7 +29,7 @@ function Login() {
 
         try {
             
-            const response = await fetch("http://localhost:5000/api/auth/login", {
+            const response = await fetch(`${API_URL}/api/auth/login`, {
                 method : "POST",
 
                 headers : {
@@ -33,7 +40,7 @@ function Login() {
             })
 
             const data = await response.json();
-            console.log(data);
+            
 
             if(!response.ok) {
                 throw new Error(data.message)
@@ -43,7 +50,11 @@ function Login() {
 
             alert(data.message);
 
-            navigate("/dashboard");
+
+            navigate(from || "/", {
+                state: from?.state,
+                replace: true
+            });
         }
         catch(err) {
             setError(err.message);

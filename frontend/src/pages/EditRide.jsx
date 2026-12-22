@@ -1,13 +1,19 @@
-import { useState, useContext } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
+
+
+import { useAuthFetch } from "../hooks/useAuthFetch";
+
+import { API_URL } from "../config/api";
 
 function EditRide() {
 
     const location = useLocation();
     const navigate = useNavigate();
 
-    const { token } = useContext(AuthContext);
+    const authFetch = useAuthFetch();
+
+  
 
     const today = new Date().toLocaleDateString("en-CA", {
         timeZone: "Asia/Kolkata"
@@ -75,13 +81,13 @@ function EditRide() {
 
         try {
 
-            const response = await fetch(
-                `http://localhost:5000/api/rides/${ride._id}`,
+            const response = await authFetch(
+                `${API_URL}/api/rides/${ride._id}`,
                 {
                     method: "PATCH",
                     headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`
+                        "Content-Type": "application/json"
+                        
                     },
                     body: JSON.stringify(updatedRide)
                 }

@@ -13,7 +13,7 @@ function PopularRoutes() {
             id: 2,
             source: "Hyderabad",
             destination: "Karimnagar",
-            price: 250
+            price: 350
         },
         {
             id: 3,

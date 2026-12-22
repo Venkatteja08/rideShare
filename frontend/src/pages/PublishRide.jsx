@@ -1,15 +1,21 @@
 import { useState } from "react";
 
-import { useContext } from "react";
-import { AuthContext } from "../context/AuthContext";
+
 import { useNavigate } from "react-router-dom";
 import { isFutureDeparture } from "../utils/dateUtils";
+import { useAuthFetch } from "../hooks/useAuthFetch";
+
+import { API_URL } from "../config/api";
+
+
 
 function PublishRide() {
 
     const navigate = useNavigate();
 
-    const { token } = useContext(AuthContext);
+    const authFetch = useAuthFetch();
+
+    
 
     const [source, setSource] = useState("");
     const [destination, setDestination] = useState("");
@@ -60,14 +66,14 @@ function PublishRide() {
 
           try {
 
-        const response = await fetch(
-            "http://localhost:5000/api/rides",
+        const response = await authFetch(
+            `${API_URL}/api/rides`,
             {
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json",
-                    "Authorization" : `Bearer ${token}`
+                    "Content-Type": "application/json"
+                   
                 },
 
                 body: JSON.stringify(rideData)

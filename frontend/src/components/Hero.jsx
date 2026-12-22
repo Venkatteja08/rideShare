@@ -38,6 +38,7 @@ function Hero() {
                     </Link>
 
 
+
                     {/* <button className="publish-btn">
                         Publish a Ride
                     </button> */}

@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import RideResultCard from "../components/RideResultCard";
+import { API_URL } from "../config/api";
 
 function SearchResults() {
 
@@ -29,15 +30,25 @@ function SearchResults() {
                     date : searchData.date,
                     seats : searchData.seats
                 });
-                const response = await fetch(
-                    `http://localhost:5000/api/rides/search?${queryParams.toString()}`
-                );
 
-                if (!response.ok) {
-                    throw new Error("Unable to fetch rides");
-                }
+
+               
+
+
+                const response = await fetch(
+                    `${API_URL}/api/rides/search?${queryParams.toString()}`
+                );
+                
 
                 const data = await response.json();
+
+               
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to fetch rides");
+                }
+
+                
 
                 setRides(data);
 
