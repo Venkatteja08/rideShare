@@ -38,14 +38,6 @@ app.use(cors({
 app.use(express.json());
 
 
-app.get("/api/check-ip", (req, res) => {
-    res.json({
-        ip: req.ip,
-        ips: req.ips,
-        forwardedFor: req.headers["x-forwarded-for"],
-        trustProxy: app.get("trust proxy")
-    });
-});
 
 
 const loginLimiter = rateLimit({
