@@ -38,6 +38,14 @@ app.use(cors({
 app.use(express.json());
 
 
+app.get("/api/check-ip", (req, res) => {
+    res.json({
+        ip: req.ip,
+        ips: req.ips
+    });
+});
+
+
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
